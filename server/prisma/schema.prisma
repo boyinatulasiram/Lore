@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ArticleCategory {
+  BLUEPRINT
+  CORE
+  UNDER_SURFACE
+  CURIOSITY
+  DISPATCH
+  RIDDLE
+}
+
+enum ArticleStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+  REJECTED
+}
+
+enum EditionStatus {
+  GENERATING
+  IN_REVIEW
+  READY
+  PUBLISHED
+  FAILED
+}
+
+enum JobStatus {
+  PENDING
+  RESEARCHING
+  GENERATING
+  VALIDATING
+  AWAITING_REVIEW
+  COMPLETED
+  FAILED
+}
+
+model DailyEdition {
+  id            String           @id @default(uuid()) @db.Uuid
+  editionDate   DateTime         @unique @map("edition_date") @db.Date
+  editionNumber Int              @unique @map("edition_number")
+  status        EditionStatus    @default(GENERATING)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  publishedAt   DateTime?        @map("published_at")
+  articles      EditionArticle[]
+
+  @@index([status, editionDate(sort: Desc)])
+  @@map("daily_editions")
+}
+
+model Article {
+  id                      String           @id @default(uuid()) @db.Uuid
+  slug                    String           @unique
+  title                   String
+  category                ArticleCategory
+  summary                 String
+  content                 Json
+  difficulty              String           @default("Intermediate")
+  estimatedReadingMinutes Int              @default(5) @map("estimated_reading_minutes")
+  tags                    String[]
+  sources                 Json             @default("[]")
+  topicFingerprint        String           @map("topic_fingerprint")
+  rejectionReason         String?          @map("rejection_reason")
+  status                  ArticleStatus    @default(DRAFT)
+  createdAt               DateTime         @default(now()) @map("created_at")
+  updatedAt               DateTime         @updatedAt @map("updated_at")
+  publishedAt             DateTime?        @map("published_at")
+  editionLinks            EditionArticle[]
+  topicHistory            TopicHistory?
+
+  @@index([category, status])
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([topicFingerprint])
+  @@map("articles")
+}
+
+model EditionArticle {
+  id           String          @id @default(uuid()) @db.Uuid
+  editionId    String          @map("edition_id") @db.Uuid
+  articleId    String          @map("article_id") @db.Uuid
+  category     ArticleCategory
+  displayOrder Int             @map("display_order")
+
+  edition DailyEdition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  article Article      @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([editionId, category])
+  @@unique([editionId, articleId])
+  @@index([editionId, displayOrder])
+  @@map("edition_articles")
+}
+
+model TopicHistory {
+  id               String          @id @default(uuid()) @db.Uuid
+  normalizedTopic  String          @map("normalized_topic")
+  originalTopic    String          @map("original_topic")
+  category         ArticleCategory
+  articleId        String          @unique @map("article_id") @db.Uuid
+  topicFingerprint String          @map("topic_fingerprint")
+  tags             String[]        @default([])
+  publishedAt      DateTime        @default(now()) @map("published_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([normalizedTopic])
+  @@index([topicFingerprint])
+  @@index([category, publishedAt(sort: Desc)])
+  @@map("topic_history")
+}
+
+model GenerationJob {
+  id           String    @id @default(uuid()) @db.Uuid
+  editionDate  DateTime  @map("edition_date") @db.Date
+  jobType      String    @default("DAILY_EDITION") @map("job_type")
+  status       JobStatus @default(PENDING)
+  attemptCount Int       @default(0) @map("attempt_count")
+  aiProvider   String?   @map("ai_provider")
+  modelId      String?   @map("model_id")
+  tokenUsage   Json?     @map("token_usage")
+  startedAt    DateTime? @map("started_at")
+  completedAt  DateTime? @map("completed_at")
+  lastError    String?   @map("last_error")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([editionDate, jobType])
+  @@index([status, editionDate(sort: Desc)])
+  @@map("generation_jobs")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  username     String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastLoginAt  DateTime? @map("last_login_at")
+
+  @@map("admin_users")
+}
