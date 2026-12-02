@@ -66,7 +66,11 @@ export class GeminiProvider implements AIProvider {
         throw new AIProviderError('gemini', 'RATE_LIMIT', 'Gemini rate limit exceeded.');
       }
       if (msg.includes('401') || msg.includes('403') || msg.toLowerCase().includes('api key')) {
-        throw new AIProviderError('gemini', 'PERMANENT', 'Gemini API authentication failed.');
+        throw new AIProviderError(
+          'gemini',
+          'PERMANENT',
+          `Gemini API authentication/permission failed: ${msg}`
+        );
       }
       throw new AIProviderError('gemini', 'TRANSIENT', `Gemini request failed: ${msg}`);
     }
